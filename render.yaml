@@ -1,0 +1,12 @@
+services:
+  - type: web
+    name: analytica
+    runtime: node
+    plan: free
+    region: frankfurt
+    buildCommand: npm install
+    startCommand: npm start
+    healthCheckPath: /api/health
+    envVars:
+      - key: TUTOR_PASSWORD
+        sync: false

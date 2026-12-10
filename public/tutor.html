@@ -1,0 +1,144 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Analytica · Tutor area</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Source+Serif+4:opsz,wght@8..60,400;8..60,600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/styles.css">
+<style>
+.ctl{display:flex;flex-wrap:wrap;gap:10px;align-items:center;padding:10px 24px;background:#FBFAF7;border-top:1px solid var(--line)}
+.ctl .grp{display:flex;gap:6px;align-items:center;flex-wrap:wrap}
+.ctl .sep{width:1px;height:28px;background:var(--line2)}
+.ctl select{min-height:40px;border:1px solid var(--line2);border-radius:8px;padding:0 8px;background:#fff}
+.classstrip{display:flex;flex-wrap:wrap;gap:10px;align-items:center;padding:10px 24px;border-top:1px solid var(--line);font-size:14px}
+.people{display:flex;flex-wrap:wrap;gap:6px;padding:0 24px 12px}
+.person{font-size:13px;border:1px solid var(--line2);border-radius:999px;padding:4px 10px;background:#fff}
+.person.zero{border-color:var(--orange-edge);background:var(--orange-pale);color:#7C2D12;font-weight:600}
+.person.off{opacity:.55}
+.lib{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:16px}
+.lib .card{display:flex;flex-direction:column;gap:10px}
+.lib h3{margin:0;font-size:17px}
+.lib .row{display:flex;gap:8px;flex-wrap:wrap;margin-top:auto}
+.prep{font-family:var(--serif);font-size:18px;line-height:1.8;background:#fff;border:1px solid var(--line);border-radius:12px;padding:20px 24px}
+.prep p{margin:0 0 1em}
+.notes{display:flex;flex-direction:column;gap:8px}
+.noteitem{display:flex;gap:10px;align-items:flex-start;background:var(--blue-pale);border:1px solid var(--blue-edge);border-radius:10px;padding:10px 12px;font-size:14px}
+.noteitem q{font-family:var(--serif);font-weight:600}
+.glossrow{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,2fr) auto;gap:8px;align-items:end}
+.joininfo{display:flex;gap:16px;align-items:center;flex-wrap:wrap}
+</style>
+</head>
+<body>
+<!-- 1. Log in -->
+<main id="v-login" class="wrap" hidden>
+  <a class="brand" href="/">Analytica</a>
+  <form id="loginform" class="card stack" style="max-width:420px;margin-top:24px">
+    <h1 style="margin:0;font-size:24px">Tutor area</h1>
+    <label class="field">Tutor password<input type="password" id="pw" autocomplete="current-password" required></label>
+    <p id="loginerr" class="err" role="alert"></p>
+    <button class="btn" type="submit">Log in</button>
+  </form>
+</main>
+
+<!-- 2. Library -->
+<div id="v-home" hidden>
+  <header class="top"><div class="row"><div style="display:flex;gap:14px;align-items:center"><a class="brand" href="/">Analytica</a><span class="muted">Tutor area</span></div><button class="btn quiet small" id="logout">Log out</button></div></header>
+  <main class="wrap stack">
+    <section id="running" class="stack" hidden>
+      <h2 style="margin:0;font-size:20px">Sessions you started</h2>
+      <div class="lib" id="runlist"></div>
+    </section>
+    <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap">
+      <h2 style="margin:0;font-size:20px">Your texts</h2>
+      <button class="btn" id="newtext">Add a new text</button>
+    </div>
+    <p class="muted" style="margin:0;font-size:14px">Texts are saved in this browser. Use the same browser each time, or download a text to move it.</p>
+    <div class="lib" id="lib"></div>
+    <label class="btn quiet small" style="align-self:flex-start">Import a text file<input type="file" id="import" accept="application/json,.json" class="sr"></label>
+  </main>
+</div>
+
+<!-- 3. Editor -->
+<div id="v-edit" hidden>
+  <header class="top"><div class="row"><div style="display:flex;gap:14px;align-items:center"><a class="brand" href="/">Analytica</a><span class="muted">Prepare a text</span></div><div style="display:flex;gap:8px"><button class="btn ghost small" id="cancelEdit">Back</button><button class="btn small" id="saveEdit">Save</button></div></div></header>
+  <main class="wrap stack">
+    <div class="card stack">
+      <div class="grid2">
+        <label class="field">Title<input id="e-title" maxlength="120" required></label>
+        <label class="field">Subject<select id="e-subject"><option>Law</option><option>Economics</option><option>Physics</option><option>Mathematics</option><option>Biomedical sciences</option><option>Other</option></select></label>
+      </div>
+      <label class="field">Focus question<small>Shown at the top of every student’s screen. One clear question works best.</small><input id="e-focus" maxlength="300"></label>
+      <label class="field">Source<small>Author, title and year, so students can cite it.</small><input id="e-source" maxlength="300"></label>
+      <label class="field">The text<small>Paste it here. Leave a blank line between paragraphs. Shorter texts (150–500 words) work best.</small><textarea id="e-text" rows="10"></textarea></label>
+    </div>
+    <div class="card stack">
+      <h2 style="margin:0;font-size:18px">Your annotated version</h2>
+      <p class="muted" style="margin:0;font-size:14px">Select words in the text below and add a note. Students cannot see these until you press <b>Reveal</b>.</p>
+      <div class="prep" id="e-prep"></div>
+      <div id="e-noteform" class="stack" hidden>
+        <p style="margin:0">Note on <q id="e-quote"></q></p>
+        <label class="field"><span class="sr">Your note</span><textarea id="e-note" rows="2" maxlength="800" placeholder="What should students notice here?"></textarea></label>
+        <div style="display:flex;gap:8px"><button class="btn small" id="e-addnote">Add note</button><button class="btn small ghost" id="e-cancelnote">Cancel</button></div>
+      </div>
+      <div class="notes" id="e-notes"></div>
+    </div>
+    <div class="card stack">
+      <h2 style="margin:0;font-size:18px">Glossary <span class="muted" style="font-weight:400;font-size:14px">(optional)</span></h2>
+      <p class="muted" style="margin:0;font-size:14px">Short definitions of hard words. Students open these from a Glossary button, so vocabulary questions do not crowd the discussion.</p>
+      <div id="e-gloss" class="stack"></div>
+      <button class="btn quiet small" id="e-addgloss" style="align-self:flex-start">Add a word</button>
+    </div>
+    <p id="e-err" class="err" role="alert"></p>
+  </main>
+</div>
+
+<!-- 4. Live session -->
+<div id="v-live" hidden>
+  <header class="top" style="position:static">
+    <div class="row">
+      <div style="display:flex;gap:14px;align-items:center;min-width:0"><a class="brand" href="/tutor" id="tohome">Analytica</a><h1 id="l-title"></h1></div>
+      <div class="joininfo"><span class="muted" style="font-size:14px">Students join at <b id="l-host"></b> with code</span><span class="code" id="l-code"></span></div>
+    </div>
+    <div class="ctl">
+      <div class="seg" role="group" aria-label="Phase" id="l-phase">
+        <button data-phase="think">1. Think alone</button><button data-phase="discuss">2. Discuss</button><button data-phase="reveal">3. Reveal</button>
+      </div>
+      <span class="sep" aria-hidden="true"></span>
+      <div class="grp">
+        <label class="sr" for="l-mins">Timer length</label>
+        <select id="l-mins"><option value="3">3 min</option><option value="5" selected>5 min</option><option value="8">8 min</option><option value="10">10 min</option><option value="15">15 min</option><option value="20">20 min</option></select>
+        <button class="btn quiet small" id="l-start">Start timer</button>
+        <button class="btn quiet small" id="l-add">+2 min</button>
+        <span class="timer" id="l-timer"></span>
+      </div>
+      <span class="sep" aria-hidden="true"></span>
+      <div class="grp">
+        <button class="btn quiet small" id="l-names" aria-pressed="false">Names: shown</button>
+        <button class="btn quiet small" id="l-follow" aria-pressed="false">Follow me: off</button>
+        <button class="btn quiet small" id="l-notes" aria-pressed="false">My notes: hidden</button>
+      </div>
+      <span style="flex:1"></span>
+      <div class="grp">
+        <a class="btn quiet small" id="l-proj" target="_blank" rel="noopener">Projector view</a>
+        <button class="btn quiet small" id="l-export">Download comments</button>
+        <button class="btn danger small" id="l-end">End session</button>
+      </div>
+    </div>
+    <div class="phasebar" style="padding-top:8px;padding-bottom:8px">
+      <div class="focus" id="l-focus"><span class="tag">FOCUS</span><p id="l-focustext"></p></div>
+    </div>
+    <div class="classstrip">
+      <span id="l-counts"></span>
+      <button class="btn quiet small" id="l-who" aria-expanded="false">Who hasn’t posted</button>
+      <button class="btn quiet small" id="l-unans">Next unanswered thread</button>
+      <span class="muted" style="font-size:13px">Only you see this strip. Select words to comment in blue as Tutor.</span>
+    </div>
+    <div class="people" id="l-people" hidden></div>
+  </header>
+  <div id="l-stage" class="stage"></div>
+</div>
+<script type="module" src="/js/tutor.js"></script>
+</body>
+</html>

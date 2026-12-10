@@ -1,0 +1,64 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Analytica · Projector</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Source+Serif+4:opsz,wght@8..60,400;8..60,600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/styles.css">
+<style>
+.big .reading{font-size:28px;line-height:1.75}
+.big .textcol{padding:40px 48px}
+.big .bub{font-size:18px}
+.big .bub .msg .txt{font-size:19px}
+.big .bub .head b,.big .msg .who{font-size:15px}
+.pfocus{display:flex;gap:16px;align-items:center;padding:18px 32px;background:#FBFAF7;border-bottom:1px solid var(--line)}
+.pfocus .tag{font:700 14px var(--sans);background:var(--blue);color:#fff;border-radius:6px;padding:4px 10px;flex:none}
+.pfocus p{margin:0;font-size:30px;line-height:1.25}
+.ptop{display:flex;justify-content:space-between;align-items:center;padding:12px 32px;background:#fff;border-bottom:1px solid var(--line);gap:16px;flex-wrap:wrap}
+.ptop .join{font-size:20px}
+.ptop .timer{font-size:28px}
+.summary{position:fixed;right:24px;bottom:24px;background:#fff;border:1px solid var(--line);border-radius:14px;padding:14px 18px;font-size:18px;box-shadow:0 4px 14px rgba(0,0,0,.08)}
+</style>
+</head>
+<body>
+<div class="ptop"><div style="display:flex;gap:16px;align-items:center"><span class="brand" style="font-size:22px">Analytica</span><span id="steps"></span></div><span class="timer" id="timer"></span><span class="join">Join at <b id="host"></b> · code <b class="code" id="code" style="font-size:28px"></b></span></div>
+<div class="pfocus" id="focus"><span class="tag">FOCUS</span><p id="focustext"></p></div>
+<div id="banner"></div>
+<div id="stage" class="stage big"></div>
+<div class="summary" id="summary" hidden></div>
+<script type="module">
+import { Reader } from "/js/reader.js";
+import { connect, fmtTime, stepsHtml } from "/js/common.js";
+const $ = (id) => document.getElementById(id);
+const code = (new URLSearchParams(location.search).get("code") || "").toUpperCase();
+let state = null, offset = 0;
+const reader = new Reader($("stage"), { role: "projector", big: true });
+$("host").textContent = location.host + "/join";
+$("code").textContent = code;
+connect((m) => {
+  if (m.t === "gone") { $("stage").innerHTML = `<p class="wrap" style="font-size:24px">This session has ended.</p>`; return; }
+  if (m.t !== "state") return;
+  state = m.state; offset = state.now - Date.now();
+  $("steps").innerHTML = stepsHtml(state.phase);
+  $("focus").hidden = !state.activity.focus;
+  $("focustext").textContent = state.activity.focus;
+  $("banner").innerHTML = state.phase === "think" ? `<div class="banner think" style="font-size:20px;padding:14px 32px"><b>Think alone.</b>&nbsp;Notes are private for now. ${state.withNote} of ${state.joined} students have written a note.</div>`
+    : state.phase === "reveal" ? `<div class="banner reveal" style="font-size:20px;padding:14px 32px"><b>Reveal.</b>&nbsp;Tutor notes on the left, the class’s threads highlighted in the text.</div>` : "";
+  const comments = state.threads.reduce((a, t) => a + t.comments.length, 0);
+  $("summary").hidden = state.phase === "think" || !!state.spotlight;
+  $("summary").textContent = `${state.threads.length} threads · ${comments} comments`;
+  reader.setState(state);
+  if (state.follow) document.getElementById("para-" + state.follow.p)?.scrollIntoView({ behavior: "smooth", block: "center" });
+  tick();
+}, (api) => api.send({ t: "watch", code }));
+function tick() {
+  if (!state?.timerEnd) { $("timer").textContent = ""; return; }
+  const left = state.timerEnd - (Date.now() + offset);
+  $("timer").textContent = left > 0 ? fmtTime(left) : "Time’s up";
+}
+setInterval(tick, 1000);
+</script>
+</body>
+</html>
