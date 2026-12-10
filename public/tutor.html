@@ -5,16 +5,16 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Analytica · Tutor area</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
-<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Source+Serif+4:opsz,wght@8..60,400;8..60,600&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&family=Spectral:ital,wght@0,400;0,600;1,400&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="/styles.css">
 <style>
-.ctl{display:flex;flex-wrap:wrap;gap:10px;align-items:center;padding:10px 24px;background:#FBFAF7;border-top:1px solid var(--line)}
+.ctl{display:flex;flex-wrap:wrap;gap:10px;align-items:center;padding:10px 24px}
 .ctl .grp{display:flex;gap:6px;align-items:center;flex-wrap:wrap}
 .ctl .sep{width:1px;height:28px;background:var(--line2)}
-.ctl select{min-height:40px;border:1px solid var(--line2);border-radius:8px;padding:0 8px;background:#fff}
-.classstrip{display:flex;flex-wrap:wrap;gap:10px;align-items:center;padding:10px 24px;border-top:1px solid var(--line);font-size:14px}
+.ctl select{min-height:40px;padding:0 8px}
+.classstrip{display:flex;flex-wrap:wrap;gap:10px;align-items:center;padding:10px 24px;font-size:14px}
 .people{display:flex;flex-wrap:wrap;gap:6px;padding:0 24px 12px}
-.person{font-size:13px;border:1px solid var(--line2);border-radius:999px;padding:4px 10px;background:#fff}
+.person{font-size:13px;border:1px solid;border-radius:999px;padding:4px 10px}
 .person.zero{border-color:var(--orange-edge);background:var(--orange-pale);color:#7C2D12;font-weight:600}
 .person.off{opacity:.55}
 .lib{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:16px}
@@ -22,18 +22,18 @@
 .lib h3{margin:0;font-size:17px}
 .lib .row{display:flex;gap:8px;flex-wrap:wrap;margin-top:auto}
 .textlist{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:12px}
-.textlist li{display:flex;gap:16px;align-items:flex-start;background:#fff;border:1px solid var(--line);border-radius:14px;padding:16px 18px}
-.textlist .n{flex:none;width:32px;height:32px;border-radius:50%;background:var(--ink);color:#fff;display:flex;align-items:center;justify-content:center;font-weight:700}
+.textlist li{display:flex;gap:16px;align-items:flex-start;padding:16px 18px}
+.textlist .n{flex:none;width:32px;height:32px;border-radius:50%;color:#fff;display:flex;align-items:center;justify-content:center;font-weight:700}
 .textlist h3{margin:0 0 4px;font-size:17px}
 .textlist .acts{display:flex;gap:6px;flex-wrap:wrap;margin-top:10px}
-.textsbar{display:flex;flex-wrap:wrap;gap:10px;align-items:center;padding:8px 24px;border-top:1px solid var(--line)}
+.textsbar{display:flex;flex-wrap:wrap;gap:10px;align-items:center;padding:8px 24px}
 .textsbar .lbl{font-size:13px;font-weight:700;color:var(--muted);text-transform:uppercase;letter-spacing:.06em}
 .textsbar .seg button small{display:block;font-weight:400;font-size:11px;opacity:.8}
-.dlg{border:0;border-radius:16px;padding:24px;width:min(760px,calc(100vw - 24px));max-height:calc(100vh - 40px);box-shadow:0 20px 50px rgba(0,0,0,.25)}
+.dlg{border:0;padding:24px;width:min(760px,calc(100vw - 24px));max-height:calc(100vh - 40px);box-shadow:0 20px 50px rgba(0,0,0,.25)}
 .dlg::backdrop{background:rgba(20,20,20,.45)}
 .dlg h2{margin:0;font-size:20px;flex:1}
 .dlg .close{border:0;background:none;font-size:26px;line-height:1;min-width:40px;min-height:40px}
-.pickrow{display:flex;justify-content:space-between;gap:12px;align-items:center;border:1px solid var(--line);border-radius:10px;padding:10px 12px}
+.pickrow{display:flex;justify-content:space-between;gap:12px;align-items:center;border:1px solid var(--line2);border-radius:14px;padding:10px 12px;background:#fff}
 .prep{font-family:var(--serif);font-size:18px;line-height:1.8;background:#fff;border:1px solid var(--line);border-radius:12px;padding:20px 24px}
 .prep p{margin:0 0 1em}
 .notes{display:flex;flex-direction:column;gap:8px}
@@ -48,7 +48,7 @@
 <!-- 1. Log in -->
 <main id="v-login" class="wrap" hidden>
   <a class="brand" href="/">Analytica</a>
-  <form id="loginform" class="card stack" style="max-width:420px;margin-top:24px">
+  <form id="loginform" class="card stack" style="max-width:420px;margin:48px auto 0">
     <h1 style="margin:0;font-size:24px">Tutor area</h1>
     <label class="field">Tutor password<input type="password" id="pw" autocomplete="current-password" required></label>
     <p id="loginerr" class="err" role="alert"></p>
@@ -98,7 +98,7 @@
       <div class="focus" id="p-focus"><span class="tag">FOCUS</span><p id="p-focustext"></p></div>
     </div>
   </header>
-  <div class="banner think"><b>Your annotated version.</b> Select words in the text to add a note. Your notes sit in blue bubbles beside the text, and students see them only when you press Reveal.</div>
+  <div class="banner think"><b>Your annotated version.</b> Select words in the text to add a note. Your notes sit in purple bubbles beside the text, and students see them only when you press Reveal.</div>
   <div id="p-empty" class="wrap" hidden><div class="card stack" style="max-width:560px;margin:0 auto;text-align:center;align-items:center"><h2 style="margin:0;font-size:20px">No text yet</h2><p class="muted" style="margin:0">Paste or upload the text students will read. Then come back here to add your notes.</p><button class="btn" id="p-upload2">Upload or edit text</button></div></div>
   <div id="p-stage" class="stage"></div>
 </div>
@@ -176,7 +176,7 @@
       <span id="l-counts"></span>
       <button class="btn quiet small" id="l-who" aria-expanded="false">Who hasn’t posted</button>
       <button class="btn quiet small" id="l-unans">Next unanswered thread</button>
-      <span class="muted" style="font-size:13px">Only you see this strip. Select words to comment in blue as Tutor.</span>
+      <span class="muted" style="font-size:13px">Only you see this strip. Select words to comment in purple as Tutor.</span>
     </div>
     <div class="people" id="l-people" hidden></div>
   </header>

@@ -484,7 +484,7 @@ export class Reader {
       }).join("");
       top = `<div class="suggest"><b style="font-size:14px">${n === 1 ? "There is already a thread on these words" : `There are already ${n} threads on these words`}</b>${items}${p.showNew ? "" : `<button class="btn small ghost" data-act="newinstead">Start a new thread instead</button>`}</div>`;
     }
-    const who = this.role === "prep" ? "Your note (students see it when you press Reveal)" : this.role === "tutor" ? "Your comment (shown in blue as Tutor)" : s.phase === "think" ? "Your note" : "Your comment";
+    const who = this.role === "prep" ? "Your note (students see it when you press Reveal)" : this.role === "tutor" ? "Your comment (shown in purple as Tutor)" : s.phase === "think" ? "Your note" : "Your comment";
     const form = p.showNew
       ? `<label class="field" for="c-new">${who}<textarea id="c-new" data-draft="pending" rows="3" maxlength="800" placeholder="${this.role === "prep" ? "What should students notice here?" : "What do you notice here?"}">${draft}</textarea></label>${this.role === "student" && s.phase === "think" ? `<span class="lock">${LOCK} Only you can see your notes until Discuss</span>` : ""}<div class="replybox"><div class="row"><button class="btn small" data-act="post">${this.role === "prep" ? "Add note" : s.phase === "think" && this.role === "student" ? "Save note" : "Post"}</button><button class="btn small ghost" data-act="cancel">Cancel</button></div></div>${this.role === "student" ? `<span class="muted" style="font-size:12px">Stuck for words? Try <b>Language help</b> at the top.</span>` : ""}`
       : `<button class="btn small ghost" data-act="cancel">Cancel</button>`;
