@@ -55,7 +55,8 @@ const overlaps = (a, b) => a.p === b.p && a.start < b.end && b.start < a.end;
 export class Reader {
   constructor(stage, opts) {
     this.stage = stage;
-    this.role = opts.role; // student | tutor | projector
+    this.role = opts.role; // student | tutor | projector | prep (tutor preparing notes)
+    this.opts = opts;
     this.send = opts.send || (() => {});
     this.toast = opts.toast || (() => {});
     this.big = !!opts.big;
@@ -129,6 +130,8 @@ export class Reader {
       else if (a === "newinstead") { this.pending.showNew = true; this.render(); this.focusDraft("pending"); }
       else if (a === "join") { this.pending = null; this.openGroup(g, id); this.focusReply(id); }
       else if (a === "spotlight") this.send({ t: "spotlight", threadId: this.state.spotlight === id ? null : id });
+      else if (a === "savenote") this.saveNote(id);
+      else if (a === "delnote") { if (confirm("Delete this note?")) { this.open = null; this.opts.onNote?.({ del: id }); } }
       else if (a === "delthread") { if (confirm("Delete this whole thread for everyone?")) this.send({ t: "delete-thread", threadId: id }); }
     };
     const confirmDelete = () => confirm("Delete this comment?");
@@ -149,7 +152,9 @@ export class Reader {
       const ta = e.target.closest("textarea[data-draft]");
       if (ta && e.key === "Enter" && (e.ctrlKey || e.metaKey)) {
         e.preventDefault();
-        if (ta.dataset.draft === "pending") this.post(); else this.sendReply(ta.dataset.draft);
+        if (ta.dataset.draft === "pending") this.post();
+        else if (ta.dataset.draft.startsWith("note:")) this.saveNote(ta.dataset.draft.slice(5));
+        else this.sendReply(ta.dataset.draft);
       }
       if (e.key === "Escape" && (this.open || this.pending)) { this.open = null; this.pending = null; this.render(); }
     };
@@ -165,7 +170,7 @@ export class Reader {
 
   canWrite() {
     if (!this.state) return false;
-    if (this.role === "tutor") return true;
+    if (this.role === "tutor" || this.role === "prep") return true;
     if (this.role === "projector") return false;
     return this.state.phase !== "reveal";
   }
@@ -199,7 +204,16 @@ export class Reader {
   post() {
     const p = this.pending;
     const text = (this.drafts.get("pending") || "").trim();
-    if (!p || !text) return this.toast("Write your comment first.");
+    if (!p || !text) return this.toast(this.role === "prep" ? "Write your note first." : "Write your comment first.");
+    if (this.role === "prep") {
+      const id = "n" + Date.now().toString(36);
+      this.opts.onNote?.({ add: { id, p: p.p, start: p.start, end: p.end, text } });
+      this.drafts.delete("pending");
+      this.pending = null;
+      this.open = null;
+      this.render();
+      return;
+    }
     this.send({ t: "thread", p: p.p, start: p.start, end: p.end, text, ref: "pending" });
     this.awaiting = { p: p.p, start: p.start, end: p.end };
   }
@@ -214,6 +228,13 @@ export class Reader {
     if (!this.openAfter) return;
     const grp = this.groups().find((g) => g.threads.some((t) => t.id === this.openAfter));
     if (grp) { this.open = { g: grp.key, t: this.openAfter }; this.openAfter = null; this.awaiting = null; }
+  }
+  saveNote(id) {
+    const text = (this.drafts.get("note:" + id) ?? "").trim();
+    if (!text) return this.toast("Write your note first, or delete it.");
+    this.drafts.delete("note:" + id);
+    this.open = null;
+    this.opts.onNote?.({ edit: { id, text } });
   }
   sendReply(id) {
     const text = (this.drafts.get(id) || "").trim();
@@ -252,7 +273,8 @@ export class Reader {
       this.seenKey = key;
       if (!this.seen.size) for (const t of state.threads) for (const c of t.comments) this.seen.add(c.id);
       this.saveSeen();
-    } else if (prev && prev.phase !== state.phase) {
+    } else if (prev && (prev.phase !== state.phase || prev.current !== state.current)) {
+      if (prev.current !== state.current) { this.open = null; this.pending = null; this.awaiting = null; this.drafts.clear(); this.viewMode = "both"; }
       for (const t of state.threads) for (const c of t.comments) this.seen.add(c.id);
       this.saveSeen();
     } else if (prev) {
@@ -306,7 +328,7 @@ export class Reader {
       if (g) { g.threads.push(t); g.start = Math.min(g.start, t.start); g.end = Math.max(g.end, t.end); }
       else groups.push({ key: "g" + t.id, type: "threads", p: t.p, start: t.start, end: t.end, threads: [t] });
     }
-    const showNotes = (reveal && (this.viewMode === "tutor" || this.viewMode === "both")) || (this.role === "tutor" && this.showNotes && !reveal);
+    const showNotes = this.role === "prep" || (reveal && (this.viewMode === "tutor" || this.viewMode === "both")) || (this.role === "tutor" && this.showNotes && !reveal);
     if (showNotes) for (const n of s.activity.tutorNotes) groups.push({ key: "n" + n.id, type: "note", p: n.p, start: n.start, end: n.end, note: n, threads: [], found: s.threads.some((t) => !t.byTutor && overlaps(t, n)) });
     return groups;
   }
@@ -327,7 +349,7 @@ export class Reader {
     const pend = this.pending || (this.awaiting && { ...this.awaiting });
     if (pend) marks.push({ g: "pending", p: pend.p, start: pend.start, end: pend.end, kind: "pending" });
     const openKey = this.open?.g;
-    const sig = JSON.stringify([s.activity.paragraphs.length, s.activity.paragraphs[0]?.length, marks, openKey, spotG?.key, this.big]);
+    const sig = JSON.stringify([s.current, s.activity.paragraphs,  marks, openKey, spotG?.key, this.big]);
     if (sig !== this.textSig) {
       this.textSig = sig;
       this.reading.innerHTML = s.activity.paragraphs.map((para, i) => `<p data-p="${i}" id="para-${i}">${this.segments(para, marks.filter((m) => m.p === i), openKey, spotG?.key)}</p>`).join("");
@@ -385,6 +407,13 @@ export class Reader {
   bubble(g) {
     const s = this.state;
     const isOpen = this.open?.g === g.key;
+    if (g.type === "note" && this.role === "prep") {
+      const quote = s.activity.paragraphs[g.p].slice(g.start, g.end);
+      if (!isOpen) return `<div class="bub tutor" data-key="${g.key}"><button class="opener" data-act="open" data-g="${g.key}" aria-label="Edit your note on ${esc(short(quote, 50))}"></button><div class="head">${avatar("", 0, true)}<b class="tutorname">Your note</b></div><p class="preview" style="-webkit-line-clamp:unset">${esc(g.note.text)}</p><span class="lock">${LOCK} Students see this at Reveal</span></div>`;
+      const key = "note:" + g.note.id;
+      const draft = esc(this.drafts.get(key) ?? g.note.text);
+      return `<section class="bub open tutor" data-key="${g.key}" aria-label="Your note on ${esc(short(quote, 50))}"><div class="head"><span class="quote">Your note on “${esc(short(quote, 48))}”</span><button class="close" data-act="close" aria-label="Close">×</button></div><label class="sr" for="ed-${g.note.id}">Your note</label><textarea id="ed-${g.note.id}" data-draft="${key}" rows="4" maxlength="800">${draft}</textarea><div class="replybox"><div class="row"><button class="btn small" data-act="savenote" data-id="${g.note.id}">Save note</button><button class="btn small danger" data-act="delnote" data-id="${g.note.id}">Delete</button></div></div></section>`;
+    }
     if (g.type === "note") {
       const pill = this.role === "tutor" && s.phase !== "reveal"
         ? `<span class="lock">${LOCK} Your prepared note. Students see it at Reveal.</span>`
@@ -455,9 +484,9 @@ export class Reader {
       }).join("");
       top = `<div class="suggest"><b style="font-size:14px">${n === 1 ? "There is already a thread on these words" : `There are already ${n} threads on these words`}</b>${items}${p.showNew ? "" : `<button class="btn small ghost" data-act="newinstead">Start a new thread instead</button>`}</div>`;
     }
-    const who = this.role === "tutor" ? "Your comment (shown in blue as Tutor)" : s.phase === "think" ? "Your note" : "Your comment";
+    const who = this.role === "prep" ? "Your note (students see it when you press Reveal)" : this.role === "tutor" ? "Your comment (shown in blue as Tutor)" : s.phase === "think" ? "Your note" : "Your comment";
     const form = p.showNew
-      ? `<label class="field" for="c-new">${who}<textarea id="c-new" data-draft="pending" rows="3" maxlength="800" placeholder="What do you notice here?">${draft}</textarea></label>${this.role === "student" && s.phase === "think" ? `<span class="lock">${LOCK} Only you can see your notes until Discuss</span>` : ""}<div class="replybox"><div class="row"><button class="btn small" data-act="post">${s.phase === "think" && this.role === "student" ? "Save note" : "Post"}</button><button class="btn small ghost" data-act="cancel">Cancel</button></div></div>${this.role === "student" ? `<span class="muted" style="font-size:12px">Stuck for words? Try <b>Language help</b> at the top.</span>` : ""}`
+      ? `<label class="field" for="c-new">${who}<textarea id="c-new" data-draft="pending" rows="3" maxlength="800" placeholder="${this.role === "prep" ? "What should students notice here?" : "What do you notice here?"}">${draft}</textarea></label>${this.role === "student" && s.phase === "think" ? `<span class="lock">${LOCK} Only you can see your notes until Discuss</span>` : ""}<div class="replybox"><div class="row"><button class="btn small" data-act="post">${this.role === "prep" ? "Add note" : s.phase === "think" && this.role === "student" ? "Save note" : "Post"}</button><button class="btn small ghost" data-act="cancel">Cancel</button></div></div>${this.role === "student" ? `<span class="muted" style="font-size:12px">Stuck for words? Try <b>Language help</b> at the top.</span>` : ""}`
       : `<button class="btn small ghost" data-act="cancel">Cancel</button>`;
     return `<section class="bub compose" data-key="pending" aria-label="New comment"><div class="head"><span class="quote">${p.showNew ? "New thread on" : "You selected"} “${esc(short(p.quote, 60))}”</span></div>${top}${p.showNew ? form : `<div class="replybox"><div class="row">${form}</div></div>`}</section>`;
   }

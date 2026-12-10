@@ -40,6 +40,7 @@ $("code").textContent = code;
 connect((m) => {
   if (m.t === "gone") { $("stage").innerHTML = `<p class="wrap" style="font-size:24px">This session has ended.</p>`; return; }
   if (m.t !== "state") return;
+  if (state && state.current !== m.state.current) window.scrollTo(0, 0);
   state = m.state; offset = state.now - Date.now();
   $("steps").innerHTML = stepsHtml(state.phase);
   $("focus").hidden = !state.activity.focus;

@@ -1,26 +1,36 @@
-import { Reader, esc, selectionOffsets } from "./reader.js";
+import { Reader, esc } from "./reader.js";
 import { connect, toaster, fmtTime, download } from "./common.js";
 import { SAMPLE } from "./sample.js";
 
 const $ = (id) => document.getElementById(id);
 const toast = toaster();
 const TOKEN_KEY = "analytica-tutor-token";
-const LIB_KEY = "analytica-library";
+const CLASS_KEY = "analytica-classes";
+const OLD_LIB_KEY = "analytica-library";
 const SESS_KEY = "analytica-sessions";
 let token = localStorage.getItem(TOKEN_KEY);
-let net = null, reader = null, state = null, offset = 0, liveCode = null, editing = null, pendingNote = null, followOn = false;
+let net = null, reader = null, state = null, offset = 0, liveCode = null, followOn = false;
+let cls = null, txt = null, prep = null; // the class and text being prepared
 
-const views = ["login", "home", "edit", "live"];
-function show(v) { for (const x of views) $("v-" + x).hidden = x !== v; window.scrollTo(0, 0); }
+const views = ["login", "home", "class", "prep", "live"];
+function show(v) { for (const x of views) $("v-" + x).hidden = x !== v; window.scrollTo(0, 0); if (v !== "prep" && prep) prep.sheet.hidden = true; }
 
 // ---------- storage ----------
 const load = (k, d) => { try { return JSON.parse(localStorage.getItem(k)) ?? d; } catch { return d; } };
 const save = (k, v) => localStorage.setItem(k, JSON.stringify(v));
-function library() {
-  const lib = load(LIB_KEY, null);
-  if (lib) return lib;
-  save(LIB_KEY, [SAMPLE]);
-  return [SAMPLE];
+const uid = (p) => p + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+function classes() {
+  let all = load(CLASS_KEY, null);
+  if (all) return all;
+  const old = load(OLD_LIB_KEY, null); // texts saved before classes existed
+  all = old && old.length
+    ? [{ id: uid("c"), name: "My texts", texts: old }]
+    : [{ id: uid("c"), name: "Law foundation (sample)", texts: [structuredClone(SAMPLE)] }];
+  save(CLASS_KEY, all);
+  return all;
+}
+function saveClasses(all) {
+  try { save(CLASS_KEY, all); return true; } catch { toast("This browser is out of storage space. Download some texts and delete them."); return false; }
 }
 function sessions() {
   const all = load(SESS_KEY, {});
@@ -28,6 +38,9 @@ function sessions() {
   for (const [c, s] of Object.entries(all)) if (now - s.savedAt > 3 * 24 * 3600 * 1000) delete all[c];
   return all;
 }
+const paras = (text) => String(text || "").replace(/\r/g, "").split(/\n\s*\n/).map((p) => p.replace(/\s*\n\s*/g, " ").replace(/[ \t]+/g, " ").trim()).filter(Boolean);
+const words = (text) => String(text || "").split(/\s+/).filter(Boolean).length;
+const forSession = (a) => ({ title: a.title, subject: a.subject, source: a.source, focus: a.focus, text: a.text, tutorNotes: a.tutorNotes, glossary: a.glossary });
 
 // ---------- login ----------
 $("loginform").addEventListener("submit", async (e) => {
@@ -64,7 +77,7 @@ function onMessage(m) {
   }
   else if (m.t === "snapshot") {
     const all = sessions();
-    all[m.snapshot.code] = { title: m.snapshot.activity.title, savedAt: Date.now(), snapshot: m.snapshot };
+    all[m.snapshot.code] = { title: m.snapshot.className || m.snapshot.slots?.[0]?.activity.title || "Session", savedAt: Date.now(), snapshot: m.snapshot };
     try { save(SESS_KEY, all); } catch {}
   }
   else if (m.t === "state") { state = m.state; offset = state.now - Date.now(); if (!$("v-live").hidden) paintLive(); }
@@ -74,115 +87,216 @@ function onMessage(m) {
   else if (m.t === "error") { toast(m.message); if (m.ref === "pending" && reader) reader.awaiting = null; }
 }
 
-// ---------- library ----------
+// ---------- your classes ----------
 function home() {
   show("home");
   liveCode = null;
-  const lib = library();
-  $("lib").innerHTML = lib.map((a, i) => `<article class="card"><span class="muted" style="font-size:13px">${esc(a.subject || "")}${a.sample ? " · sample" : ""}</span><h3>${esc(a.title)}</h3><p class="muted" style="margin:0;font-size:14px">${esc(a.focus || "No focus question yet.")}</p><p class="muted" style="margin:0;font-size:13px">${(a.text || "").split(/\s+/).filter(Boolean).length} words · ${a.tutorNotes?.length || 0} tutor notes</p><div class="row"><button class="btn small" data-start="${i}">Start a session</button><button class="btn ghost small" data-edit="${i}">Edit</button><button class="btn quiet small" data-dl="${i}">Download</button><button class="btn danger small" data-del="${i}">Delete</button></div></article>`).join("") || `<p class="muted">No texts yet.</p>`;
+  document.title = "Analytica · Tutor area";
+  const all = classes();
+  $("classes").innerHTML = all.map((c) => `<article class="card"><h3>${esc(c.name || "Untitled class")}</h3><p class="muted" style="margin:0;font-size:14px">${c.texts.length ? c.texts.map((t, i) => `${i + 1}. ${esc(t.title || "Untitled text")}`).join("<br>") : "No texts yet."}</p><div class="row"><button class="btn small" data-open="${c.id}">Open</button>${c.texts.length ? `<button class="btn ghost small" data-start="${c.id}">Start a live session</button>` : ""}<button class="btn danger small" data-delclass="${c.id}">Delete</button></div></article>`).join("") || `<p class="muted">No classes yet.</p>`;
   const run = Object.entries(sessions());
   $("running").hidden = !run.length;
   $("runlist").innerHTML = run.map(([c, s]) => `<article class="card"><span class="code" style="font-size:20px">${esc(c)}</span><h3>${esc(s.title)}</h3><p class="muted" style="margin:0;font-size:13px">Last saved ${new Date(s.savedAt).toLocaleString()}</p><div class="row"><button class="btn small" data-resume="${esc(c)}">Open</button><button class="btn quiet small" data-forget="${esc(c)}">Remove</button></div></article>`).join("");
 }
+function startSession(c) {
+  if (!c.texts.length) return toast("Add a text to this class first.");
+  const bad = c.texts.findIndex((t) => !paras(t.text).length);
+  if (bad >= 0) return toast(`Text ${bad + 1} has no words yet. Add the text or delete it.`);
+  net.send({ t: "create", className: c.name, activities: c.texts.map(forSession) });
+}
 $("v-home").addEventListener("click", (e) => {
   const b = e.target.closest("button");
   if (!b) return;
-  const lib = library();
-  if (b.dataset.start !== undefined) {
-    const a = lib[+b.dataset.start];
-    net.send({ t: "create", activity: { title: a.title, subject: a.subject, source: a.source, focus: a.focus, text: a.text, tutorNotes: a.tutorNotes, glossary: a.glossary } });
-  } else if (b.dataset.edit !== undefined) edit(+b.dataset.edit);
-  else if (b.dataset.dl !== undefined) { const a = lib[+b.dataset.dl]; download(`${a.title.replace(/[^\w]+/g, "-").slice(0, 40)}.analytica.json`, JSON.stringify(a, null, 2), "application/json"); }
-  else if (b.dataset.del !== undefined) { if (confirm("Delete this text from this browser?")) { lib.splice(+b.dataset.del, 1); save(LIB_KEY, lib); home(); } }
+  const all = classes();
+  const c = all.find((x) => x.id === (b.dataset.open || b.dataset.start || b.dataset.delclass));
+  if (b.dataset.open) openClass(c.id);
+  else if (b.dataset.start) startSession(c);
+  else if (b.dataset.delclass) { if (confirm(`Delete “${c.name}” and its ${c.texts.length} texts from this browser?`)) { saveClasses(all.filter((x) => x !== c)); home(); } }
   else if (b.dataset.resume) { liveCode = b.dataset.resume; history.replaceState(null, "", "/tutor?session=" + liveCode); openLive(); }
-  else if (b.dataset.forget) { const all = sessions(); delete all[b.dataset.forget]; save(SESS_KEY, all); home(); }
+  else if (b.dataset.forget) { const s = sessions(); delete s[b.dataset.forget]; save(SESS_KEY, s); home(); }
 });
-$("newtext").addEventListener("click", () => edit(-1));
+$("newclass").addEventListener("click", () => {
+  const all = classes();
+  const c = { id: uid("c"), name: "", texts: [] };
+  all.unshift(c);
+  saveClasses(all);
+  openClass(c.id);
+  $("c-name").focus();
+});
+
+// ---------- one class ----------
+const findClass = (id) => classes().find((c) => c.id === id);
+function updateClass(fn) {
+  const all = classes();
+  const c = all.find((x) => x.id === cls);
+  if (!c) return null;
+  fn(c);
+  saveClasses(all);
+  return c;
+}
+function openClass(id) {
+  cls = id;
+  const c = findClass(id);
+  if (!c) return home();
+  show("class");
+  document.title = `Analytica · ${c.name || "Class"}`;
+  $("c-name").value = c.name || "";
+  paintClass(c);
+}
+function paintClass(c) {
+  $("c-start").disabled = !c.texts.length;
+  $("c-texts").innerHTML = c.texts.map((t, i) => `<li><span class="n" aria-hidden="true">${i + 1}</span><div style="flex:1;min-width:0"><h3>${esc(t.title || "Untitled text")}</h3><p class="muted" style="margin:0;font-size:14px">${esc(t.focus || "No focus question yet.")}</p><p class="muted" style="margin:4px 0 0;font-size:13px">${esc(t.subject || "")}${t.subject ? " · " : ""}${words(t.text)} words · ${t.tutorNotes?.length || 0} notes · ${t.glossary?.length || 0} glossary words</p><div class="acts"><button class="btn small" data-prep="${i}">Annotate</button><button class="btn quiet small" data-up="${i}" ${i ? "" : "disabled"} aria-label="Move up">↑</button><button class="btn quiet small" data-down="${i}" ${i < c.texts.length - 1 ? "" : "disabled"} aria-label="Move down">↓</button><button class="btn quiet small" data-dl="${i}">Download</button><button class="btn danger small" data-del="${i}">Delete</button></div></div></li>`).join("") || `<li class="muted">No texts yet. Press <b>Add a text</b>.</li>`;
+}
+$("c-back").addEventListener("click", home);
+$("c-name").addEventListener("input", () => updateClass((c) => { c.name = $("c-name").value.trim(); }));
+$("c-start").addEventListener("click", () => startSession(findClass(cls)));
+$("c-add").addEventListener("click", () => {
+  const t = { id: uid("t"), title: "", subject: "Law", source: "", focus: "", text: "", tutorNotes: [], glossary: [] };
+  const c = updateClass((c) => c.texts.push(t));
+  openPrep(c.texts.length - 1, true);
+});
+$("c-texts").addEventListener("click", (e) => {
+  const b = e.target.closest("button");
+  if (!b) return;
+  const d = b.dataset;
+  if (d.prep !== undefined) return openPrep(+d.prep);
+  const c = updateClass((c) => {
+    const i = +(d.up ?? d.down ?? d.del ?? d.dl);
+    if (d.up !== undefined) [c.texts[i - 1], c.texts[i]] = [c.texts[i], c.texts[i - 1]];
+    else if (d.down !== undefined) [c.texts[i + 1], c.texts[i]] = [c.texts[i], c.texts[i + 1]];
+    else if (d.del !== undefined) { if (confirm(`Delete “${c.texts[i].title || "this text"}”?`)) c.texts.splice(i, 1); }
+    else if (d.dl !== undefined) { const t = c.texts[i]; download(`${(t.title || "text").replace(/[^\w]+/g, "-").slice(0, 40)}.analytica.json`, JSON.stringify(t, null, 2), "application/json"); }
+  });
+  paintClass(c);
+});
 $("import").addEventListener("change", async (e) => {
   const f = e.target.files[0];
   if (!f) return;
   try {
     const a = JSON.parse(await f.text());
     if (!a.text || !a.title) throw new Error();
-    const lib = library();
-    lib.unshift({ ...a, id: "t" + Date.now(), sample: false });
-    save(LIB_KEY, lib);
-    home();
+    paintClass(updateClass((c) => c.texts.push({ ...a, id: uid("t"), sample: false })));
     toast("Text imported.");
   } catch { toast("That file is not an Analytica text."); }
   e.target.value = "";
 });
 
-// ---------- editor ----------
-const paras = (text) => text.replace(/\r/g, "").split(/\n\s*\n/).map((p) => p.replace(/\s*\n\s*/g, " ").replace(/[ \t]+/g, " ").trim()).filter(Boolean);
-function edit(i) {
-  const lib = library();
-  editing = i >= 0 ? structuredClone(lib[i]) : { id: "t" + Date.now(), title: "", subject: "Law", source: "", focus: "", text: "", tutorNotes: [], glossary: [] };
-  editing.index = i;
-  $("e-title").value = editing.title;
-  $("e-subject").value = editing.subject || "Other";
-  $("e-focus").value = editing.focus || "";
-  $("e-source").value = editing.source || "";
-  $("e-text").value = editing.text || "";
-  $("e-err").textContent = "";
+// ---------- prepare a text: the student layout, with your notes in the margins ----------
+const curText = () => findClass(cls)?.texts.find((t) => t.id === txt);
+function updateText(fn) {
+  let out = null;
+  updateClass((c) => { const t = c.texts.find((x) => x.id === txt); if (t) { fn(t); out = t; } });
+  if (out) { $("p-saved").textContent = "Saved in this browser"; }
+  return out;
+}
+function openPrep(i, openDialog) {
+  const t = findClass(cls).texts[i];
+  txt = t.id;
+  show("prep");
+  if (!prep) {
+    prep = new Reader($("p-stage"), {
+      role: "prep",
+      toast,
+      onNote: (op) => {
+        updateText((t) => {
+          t.tutorNotes ||= [];
+          if (op.add) { const ps = paras(t.text); t.tutorNotes.push({ ...op.add, quote: ps[op.add.p].slice(op.add.start, op.add.end) }); }
+          if (op.edit) { const n = t.tutorNotes.find((x) => x.id === op.edit.id); if (n) n.text = op.edit.text; }
+          if (op.del) t.tutorNotes = t.tutorNotes.filter((x) => x.id !== op.del);
+        });
+        paintPrep();
+        toast(op.add ? "Note added." : op.del ? "Note deleted." : "Note saved.");
+      },
+    });
+  }
+  prep.open = null;
+  prep.pending = null;
+  prep.drafts.clear();
   paintPrep();
-  paintGloss();
-  show("edit");
+  if (openDialog || !paras(t.text).length) openTextDialog();
 }
 function paintPrep() {
-  const ps = paras($("e-text").value);
-  // Drop notes whose words no longer match after an edit to the text.
-  editing.tutorNotes = (editing.tutorNotes || []).filter((n) => ps[n.p] && ps[n.p].slice(n.start, n.end) === (n.quote ?? ps[n.p].slice(n.start, n.end)));
-  for (const n of editing.tutorNotes) n.quote = ps[n.p].slice(n.start, n.end);
-  $("e-prep").innerHTML = ps.length ? ps.map((p, i) => {
-    const ns = editing.tutorNotes.filter((n) => n.p === i).sort((a, b) => a.start - b.start);
-    let out = "", at = 0;
-    for (const n of ns) { if (n.start < at) continue; out += esc(p.slice(at, n.start)) + `<span class="hl note">${esc(p.slice(n.start, n.end))}</span>`; at = n.end; }
-    return `<p data-p="${i}">${out + esc(p.slice(at))}</p>`;
-  }).join("") : `<p class="muted" style="font-family:var(--sans);font-size:15px">Paste your text above, then select words here to add notes.</p>`;
-  $("e-notes").innerHTML = editing.tutorNotes.map((n, i) => `<div class="noteitem"><div style="flex:1"><q>${esc(n.quote)}</q><div>${esc(n.text)}</div></div><button class="btn danger small" data-delnote="${i}">Remove</button></div>`).join("");
+  const t = curText();
+  if (!t) return;
+  const c = findClass(cls);
+  document.title = `Analytica · Prepare · ${t.title || "New text"}`;
+  $("p-classname").textContent = c.name || "Class";
+  $("p-title").textContent = t.title || "New text";
+  $("p-focustext").textContent = t.focus || "No focus question yet. Add one with Upload or edit text.";
+  $("p-focus").classList.toggle("empty", !t.focus);
+  $("p-gloss").textContent = `Glossary (${t.glossary?.length || 0})`;
+  const ps = paras(t.text);
+  $("p-empty").hidden = !!ps.length;
+  $("p-stage").hidden = !ps.length;
+  if (!ps.length) { prep.sheet.hidden = true; return; }
+  prep.setState({ code: "prep", current: txt, phase: "prep", threads: [], activity: { title: t.title, source: t.source, focus: t.focus, paragraphs: ps, glossary: t.glossary || [], tutorNotes: t.tutorNotes || [] } });
 }
-$("e-text").addEventListener("input", () => { clearTimeout(paintPrep.t); paintPrep.t = setTimeout(paintPrep, 300); });
-$("e-prep").addEventListener("mouseup", () => setTimeout(pickNote, 0));
-$("e-prep").addEventListener("touchend", () => setTimeout(pickNote, 300));
-function pickNote() {
-  const sel = selectionOffsets($("e-prep"));
-  if (!sel) return;
-  pendingNote = sel;
-  $("e-quote").textContent = sel.quote;
-  $("e-noteform").hidden = false;
-  $("e-note").focus();
+$("p-back").addEventListener("click", () => openClass(cls));
+
+// Upload or edit the text, in a dialog so it stays apart from the annotating.
+function openTextDialog() {
+  const t = curText();
+  $("e-title").value = t.title || "";
+  $("e-subject").value = t.subject || "Other";
+  $("e-focus").value = t.focus || "";
+  $("e-source").value = t.source || "";
+  $("e-text").value = t.text || "";
+  $("e-err").textContent = "";
+  wc();
+  $("d-text").showModal();
+  (t.title ? $("e-text") : $("e-title")).focus();
 }
-$("e-addnote").addEventListener("click", () => {
-  const text = $("e-note").value.trim();
-  if (!pendingNote || !text) return;
-  editing.tutorNotes.push({ id: "n" + Date.now(), p: pendingNote.p, start: pendingNote.start, end: pendingNote.end, quote: pendingNote.quote, text });
-  $("e-note").value = "";
-  $("e-noteform").hidden = true;
-  pendingNote = null;
-  paintPrep();
+const wc = () => { const n = words($("e-text").value); $("e-wc").textContent = n ? `${n} words, ${paras($("e-text").value).length} paragraphs` : ""; };
+$("e-text").addEventListener("input", wc);
+$("p-upload").addEventListener("click", openTextDialog);
+$("p-upload2").addEventListener("click", openTextDialog);
+$("e-file").addEventListener("change", async (e) => {
+  const f = e.target.files[0];
+  if (!f) return;
+  if (f.size > 200000) { $("e-err").textContent = "That file is too big. Use a shorter text."; return; }
+  const text = await f.text();
+  $("e-text").value = text;
+  if (!$("e-title").value.trim()) $("e-title").value = f.name.replace(/\.[^.]+$/, "").replace(/[-_]+/g, " ");
+  wc();
+  e.target.value = "";
 });
-$("e-cancelnote").addEventListener("click", () => { $("e-noteform").hidden = true; pendingNote = null; });
-$("e-notes").addEventListener("click", (e) => { const b = e.target.closest("[data-delnote]"); if (b) { editing.tutorNotes.splice(+b.dataset.delnote, 1); paintPrep(); } });
+$("e-save").addEventListener("click", (e) => {
+  const title = $("e-title").value.trim(), text = $("e-text").value.trim();
+  if (!title) { e.preventDefault(); $("e-err").textContent = "Give the text a title."; return; }
+  if (!paras(text).length) { e.preventDefault(); $("e-err").textContent = "Paste the text students will read, or upload a file."; return; }
+  let lost = 0;
+  updateText((t) => {
+    const ps = paras(text);
+    // Keep notes whose words are still in the text, wherever they moved to.
+    const old = paras(t.text);
+    t.tutorNotes = (t.tutorNotes || []).map((n) => {
+      const quote = n.quote || old[n.p]?.slice(n.start, n.end) || "";
+      if (ps[n.p]?.slice(n.start, n.end) === quote) return { ...n, quote };
+      const order = [n.p, ...ps.keys()];
+      for (const p of order) { const at = ps[p]?.indexOf(quote) ?? -1; if (quote && at >= 0) return { ...n, p, start: at, end: at + quote.length, quote }; }
+      lost++;
+      return null;
+    }).filter(Boolean);
+    Object.assign(t, { title, subject: $("e-subject").value, focus: $("e-focus").value.trim(), source: $("e-source").value.trim(), text });
+  });
+  paintPrep();
+  toast(lost ? `Text saved. ${lost} note${lost === 1 ? " was" : "s were"} removed because the words changed.` : "Text saved.");
+});
+
+// Glossary, in its own dialog.
+let gloss = [];
 function paintGloss() {
-  $("e-gloss").innerHTML = editing.glossary.map((g, i) => `<div class="glossrow"><label class="field">Word<input data-g="${i}" data-k="term" value="${esc(g.term)}" maxlength="60"></label><label class="field">Meaning<input data-g="${i}" data-k="def" value="${esc(g.def)}" maxlength="300"></label><button class="btn danger small" data-delg="${i}">Remove</button></div>`).join("");
+  $("e-gloss").innerHTML = gloss.map((g, i) => `<div class="glossrow"><label class="field">Word<input data-g="${i}" data-k="term" value="${esc(g.term)}" maxlength="60"></label><label class="field">Meaning<input data-g="${i}" data-k="def" value="${esc(g.def)}" maxlength="300"></label><button type="button" class="btn danger small" data-delg="${i}">Remove</button></div>`).join("") || `<p class="muted" style="margin:0;font-size:14px">No words yet.</p>`;
 }
-$("e-gloss").addEventListener("input", (e) => { const x = e.target.closest("[data-g]"); if (x) editing.glossary[+x.dataset.g][x.dataset.k] = x.value; });
-$("e-gloss").addEventListener("click", (e) => { const b = e.target.closest("[data-delg]"); if (b) { editing.glossary.splice(+b.dataset.delg, 1); paintGloss(); } });
-$("e-addgloss").addEventListener("click", () => { editing.glossary.push({ term: "", def: "" }); paintGloss(); $("e-gloss").querySelector(`[data-g="${editing.glossary.length - 1}"]`)?.focus(); });
-$("cancelEdit").addEventListener("click", home);
-$("saveEdit").addEventListener("click", () => {
-  const a = { ...editing, title: $("e-title").value.trim(), subject: $("e-subject").value, focus: $("e-focus").value.trim(), source: $("e-source").value.trim(), text: $("e-text").value.trim(), sample: false };
-  if (!a.title) return ($("e-err").textContent = "Give the text a title.");
-  if (!paras(a.text).length) return ($("e-err").textContent = "Paste the text students will read.");
-  a.glossary = a.glossary.filter((g) => g.term.trim() && g.def.trim());
-  const lib = library();
-  const i = a.index;
-  delete a.index;
-  if (i >= 0) lib[i] = a; else lib.unshift(a);
-  save(LIB_KEY, lib);
-  home();
-  toast("Saved.");
+$("p-gloss").addEventListener("click", () => { gloss = structuredClone(curText().glossary || []); if (!gloss.length) gloss.push({ term: "", def: "" }); paintGloss(); $("d-gloss").showModal(); });
+$("e-gloss").addEventListener("input", (e) => { const x = e.target.closest("[data-g]"); if (x) gloss[+x.dataset.g][x.dataset.k] = x.value; });
+$("e-gloss").addEventListener("click", (e) => { const b = e.target.closest("[data-delg]"); if (b) { gloss.splice(+b.dataset.delg, 1); paintGloss(); } });
+$("e-addgloss").addEventListener("click", () => { gloss.push({ term: "", def: "" }); paintGloss(); $("e-gloss").querySelector(`[data-g="${gloss.length - 1}"]`)?.focus(); });
+$("d-gloss").addEventListener("close", () => {
+  if ($("d-gloss").returnValue !== "save") return;
+  updateText((t) => { t.glossary = gloss.map((g) => ({ term: g.term.trim(), def: g.def.trim() })).filter((g) => g.term && g.def); });
+  paintPrep();
+  toast("Glossary saved.");
 });
 
 // ---------- live session ----------
@@ -192,10 +306,36 @@ function openLive() {
   reader = new Reader($("l-stage"), { role: "tutor", send: (x) => net.send(x), toast });
   net.send({ t: "tutor-open", code: liveCode });
 }
+let lastCurrent = null;
+$("l-texts").addEventListener("click", (e) => {
+  const b = e.target.closest("[data-text]");
+  if (!b || +b.dataset.text === state.current) return;
+  net.send({ t: "switch", index: +b.dataset.text });
+  toast(`Everyone has moved to text ${+b.dataset.text + 1}.`);
+});
+$("l-addtext").addEventListener("click", () => {
+  const all = classes();
+  const inSession = new Set(state.activities.map((a) => a.title));
+  $("d-addlist").innerHTML = all.map((c) => c.texts.length ? `<div class="stack" style="gap:8px"><b style="font-size:14px">${esc(c.name || "Untitled class")}</b>${c.texts.map((t) => `<div class="pickrow"><span>${esc(t.title || "Untitled text")}${inSession.has(t.title) ? ` <span class="muted" style="font-size:13px">(already in this session)</span>` : ""}</span><button type="button" class="btn small" data-addc="${c.id}" data-addt="${t.id}" ${paras(t.text).length ? "" : "disabled"}>Add</button></div>`).join("")}</div>` : "").join("") || `<p class="muted">No texts saved in this browser.</p>`;
+  $("d-addlive").showModal();
+});
+$("d-addlist").addEventListener("click", (e) => {
+  const b = e.target.closest("[data-addt]");
+  if (!b) return;
+  const t = classes().find((c) => c.id === b.dataset.addc)?.texts.find((x) => x.id === b.dataset.addt);
+  if (!t) return;
+  net.send({ t: "add-activity", activity: forSession(t) });
+  $("d-addlive").close();
+  toast(`Added “${t.title}”. Everyone has moved to it.`);
+});
 function paintLive() {
   const s = state;
   document.title = `Analytica · ${s.code} · ${s.activity.title}`;
-  $("l-title").textContent = s.activity.title;
+  $("l-title").textContent = (s.className ? s.className + " · " : "") + s.activity.title;
+  const PH = { think: "Think alone", discuss: "Discuss", reveal: "Revealed" };
+  $("l-texts").innerHTML = s.activities.map((a, i) => `<button data-text="${i}" aria-pressed="${i === s.current}">${i + 1}. ${esc(a.title.length > 28 ? a.title.slice(0, 27) + "…" : a.title)}<small>${i === s.current ? "Now: " + PH[a.phase] : a.phase === "think" && !a.threads ? "Not started" : PH[a.phase] + " · " + a.threads + " threads"}</small></button>`).join("");
+  if (lastCurrent !== null && lastCurrent !== s.current) window.scrollTo(0, 0);
+  lastCurrent = s.current;
   $("l-host").textContent = location.host + "/join";
   $("l-code").textContent = s.code;
   $("l-proj").href = "/projector?code=" + s.code;
@@ -291,7 +431,7 @@ $("l-export").addEventListener("click", () => {
     }
     for (const n of s.activity.tutorNotes.filter((x) => x.p === i)) md += `**Tutor note on “${s.activity.paragraphs[i].slice(n.start, n.end)}”:** ${n.text}\n\n`;
   });
-  download(`analytica-${s.code}.md`, md);
+  download(`analytica-${s.code}-text${s.current + 1}.md`, md);
 });
 $("l-end").addEventListener("click", () => {
   if (!confirm("End this session for everyone? Download the comments first if you want to keep them.")) return;

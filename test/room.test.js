@@ -83,3 +83,29 @@ test("cleanActivity drops bad tutor notes", () => {
   assert.equal(a.tutorNotes.length, 1);
   assert.throws(() => cleanActivity({ text: "  " }));
 });
+
+test("a session can hold several texts, each with its own phase and threads", () => {
+  const second = { title: "Second", text: "Another text to read.\n\nWith two paragraphs." };
+  const r = new Room({ code: "ABCD", activities: [activity, second], className: "Week 1" });
+  const a = r.addStudent("Amira");
+  r.createThread(a.id, { p: 0, start: 0, end: 5, text: "On text one" });
+  r.setPhase("discuss");
+  r.switchTo(1);
+  let v = r.view({ role: "student", id: a.id });
+  assert.equal(v.activity.title, "Second");
+  assert.equal(v.phase, "think");
+  assert.equal(v.threads.length, 0);
+  assert.deepEqual(v.activities.map((x) => x.title), ["T", "Second"]);
+  r.createThread(a.id, { p: 1, start: 0, end: 4, text: "On text two" });
+  const i = r.addActivity({ title: "Third", text: "Third text." });
+  assert.equal(i, 2);
+  assert.throws(() => r.switchTo(7), /not in this session/);
+  const back = Room.restore(JSON.parse(JSON.stringify(r.snapshot())));
+  assert.equal(back.slots.length, 3);
+  assert.equal(back.className, "Week 1");
+  back.switchTo(0);
+  assert.equal(back.phase, "discuss");
+  assert.equal(back.threads[0].comments[0].text, "On text one");
+  back.switchTo(1);
+  assert.equal(back.threads[0].comments[0].text, "On text two");
+});

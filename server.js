@@ -130,7 +130,7 @@ wss.on("connection", (ws) => {
           if (!isTutor) throw new Error("Log in as tutor first.");
           let c;
           do c = makeCode(); while (rooms.has(c));
-          const room = new Room({ code: c, activity: msg.activity });
+          const room = new Room({ code: c, activity: msg.activity, activities: msg.activities, className: msg.className });
           rooms.set(c, { room, sockets: new Map() });
           attach(c, { role: "tutor" });
           send(ws, { t: "created", code: c, key: room.tutorKey });
@@ -212,6 +212,8 @@ wss.on("connection", (ws) => {
         case "follow": tutorOnly(); room.setFollow(msg.p); break;
         case "spotlight": tutorOnly(); room.setSpotlight(msg.threadId); break;
         case "delete-thread": tutorOnly(); room.deleteThread(msg.threadId); break;
+        case "switch": tutorOnly(); room.switchTo(msg.index); break;
+        case "add-activity": tutorOnly(); room.switchTo(room.addActivity(msg.activity)); break;
         case "end": {
           tutorOnly();
           for (const [other] of entry.sockets) send(other, { t: "gone" });

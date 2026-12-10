@@ -37,6 +37,7 @@ textarea{resize:vertical}
 .top .row{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:12px;padding:10px 24px;min-height:60px}
 .brand{font-weight:800;letter-spacing:-.01em;font-size:18px;color:var(--ink);text-decoration:none}
 .top h1{margin:0;font-size:16px;font-weight:600}
+.textof{font-size:12px;font-weight:700;background:var(--blue-pale);color:var(--blue-dark);border:1px solid var(--blue-edge);border-radius:999px;padding:3px 10px;white-space:nowrap}
 .meta{display:flex;flex-wrap:wrap;gap:12px;align-items:center;font-size:13px;color:var(--ink2)}
 .live-dot{width:8px;height:8px;border-radius:50%;background:var(--green);display:inline-block;margin-right:6px}
 .you{font-weight:600;background:#E9E6DF;padding:5px 10px;border-radius:8px;color:var(--ink)}
@@ -177,4 +178,5 @@ textarea{resize:vertical}
   .toasts{bottom:auto;top:12px}
 }
 
+.bub > textarea{width:100%;border:1px solid #BDB8AD;border-radius:8px;padding:8px 10px;font-size:14px;line-height:1.45;background:#fff}
 .toasts .toast{pointer-events:auto}

@@ -10,6 +10,7 @@ let creds = null;
 try { creds = JSON.parse(localStorage.getItem(KEY) || "null"); } catch {}
 if (creds && urlCode && creds.code !== urlCode) creds = null;
 
+let lastCurrent = null;
 let state = null, offset = 0, reader = null, following = true, lastFollow = 0, lastSpot = null;
 const lang = languagePanel((p) => { if (!reader?.insertPhrase(p)) toast("Click in a comment box first, then choose a phrase."); });
 const gloss = glossaryPanel();
@@ -65,6 +66,10 @@ function paint() {
   const s = state;
   document.title = `Analytica · ${s.activity.title}`;
   $("title").textContent = s.activity.title;
+  $("textof").hidden = s.activities.length < 2;
+  $("textof").textContent = `Text ${s.current + 1} of ${s.activities.length}`;
+  if (lastCurrent !== null && lastCurrent !== s.current) { window.scrollTo(0, 0); toast(`Your tutor moved the class to text ${s.current + 1}: ${s.activity.title}`); }
+  lastCurrent = s.current;
   $("present").textContent = `Live · ${s.present} here`;
   $("you").textContent = `You: ${s.me.name}`;
   $("steps").innerHTML = stepsHtml(s.phase);
