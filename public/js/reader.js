@@ -581,6 +581,9 @@ export class Reader {
     this.svg.setAttribute("height", H);
     this.svg.style.width = stage.clientWidth + "px";
     this.svg.style.height = H + "px";
+    const cs = getComputedStyle(this.stage);
+    const v = (n, d) => cs.getPropertyValue(n).trim() || d;
+    const lc = { open: v("--line-open", "#1C1C1E"), tutor: v("--line-tutor", "#1F4FB8"), unseen: v("--line-unseen", "#C2410C"), quiet: v("--line-quiet", "#9C968A") };
     let paths = "";
     for (const a of anchors) {
       if (!a.el) continue;
@@ -588,7 +591,7 @@ export class Reader {
       const isOpen = a.it.pending || this.open?.g === a.it.key;
       const tutorish = g && (g.type === "note" || g.threads.every((t) => t.byTutor));
       const unseen = g && g.type === "threads" && this.unseenCount(g.threads) > 0;
-      const col = isOpen ? "#1C1C1E" : tutorish ? "#1F4FB8" : unseen ? "#C2410C" : "#9C968A";
+      const col = isOpen ? lc.open : tutorish ? lc.tutor : unseen ? lc.unseen : lc.quiet;
       const w = isOpen ? 2.2 : 1.5;
       const dash = a.it.pending || tutorish ? ' stroke-dasharray="5 4"' : "";
       const by = a.top + 22;
